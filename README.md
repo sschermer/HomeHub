@@ -1,2 +1,21 @@
-# HomeHub
-Haussteuerung
+# Bärenhöhle (HomeHub)
+
+Native Android-App für private Hausautomation, zunächst Tapo L530 (HW 1.0, FW 1.3.1). Kein Server erforderlich. Drittanbieter-Kompatibilität in Tapo aktivieren.
+
+## 0.1.0 – technischer Prototyp
+- UDP-Gerätesuche (ältere Tapo-Discovery), alternativ lokale IPv4-Adresse eingeben.
+- Lokale KLAP v1/v2-Verbindung mit eigenen Tapo-Zugangsdaten; Status, Ein/Aus, Helligkeit, Farbe und Farbtemperatur.
+- Zugangsdaten werden in dieser Version nur im Arbeitsspeicher gehalten. Keine Cloud-Übertragung durch die App.
+- Noch nicht an der konkreten Lampe getestet; ältere AES- und neuere TPAP-Transporte sind noch nicht implementiert.
+- Keine Sprachsteuerung in 0.1.0. Hotword später exakt „Bärenhöhle“, Aktivierungston im Enterprise-Stil (eigener Klang), Fehler: drei kurze Töne. Raffstores vorerst ausgeschlossen.
+
+## Release / Updates
+Dauerhafte applicationId: `de.sschermer.homehub`. Für jedes neue Release versionCode in app/build.gradle erhöhen und versionName aktualisieren. Signaturschlüssel niemals wechseln oder veröffentlichen.
+
+Einmalig auf dem eigenen PC mit JDK (keytool) und GitHub CLI (gh): `gh auth login`, danach `powershell -ExecutionPolicy Bypass -File scripts/setup-signing.ps1`. Das Skript legt einen neuen PKCS12-Keystore im Benutzerverzeichnis an und lädt die beiden Secrets hoch. Passwort sicher aufbewahren und Keystore extern sichern. Kein Debug-APK als reguläre Version installieren.
+
+Alternativ die Secrets HOMEHUB_KEYSTORE_BASE64 (Base64 des PKCS12-Keystores) und HOMEHUB_KEYSTORE_PASSWORD über Repository Settings > Secrets and variables > Actions eintragen. Schlüsselalias: homehub; Schlüssel- und Store-Passwort identisch.
+
+Unter Actions > Android release > Run workflow (main) wird die signierte APK gebaut, geprüft und direkt im GitHub Release abgelegt. Keine Actions-Artefakte. Push auf main prüft nur den Build ohne Release.
+
+Technische Protokollreferenz: https://github.com/python-kasa/python-kasa (insbesondere KLAP und UDP discovery); eigenständige Java-Implementierung.

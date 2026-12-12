@@ -1,0 +1,68 @@
+name: Android release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Sign release
+        env:
+          HOMEHUB_KEYSTORE_BASE64: ${{ secrets.HOMEHUB_KEYSTORE_BASE64 }}
+          HOMEHUB_KEYSTORE_PASSWORD: ${{ secrets.HOMEHUB_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$HOMEHUB_KEYSTORE_BASE64" && test -n "$HOMEHUB_KEYSTORE_PASSWORD" || { echo "Signing secrets missing"; exit 1; }
+          umask 077
+          export HOMEHUB_KEYSTORE_PATH="$RUNNER_TEMP/homehub.p12"
+          trap 'rm -f "$HOMEHUB_KEYSTORE_PATH"' EXIT
+          printf '%s' "$HOMEHUB_KEYSTORE_BASE64" | base64 --decode > "$HOMEHUB_KEYSTORE_PATH"
+          gradle --no-daemon :app:assembleRelease
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          mkdir -p dist
+          cp "$APK" dist/Baerenhoehle.apk
+      - name: Publish new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n "s/.*versionName '\\([^']*\\)'.*/\\1/p" app/build.gradle)
+          CODE=$(sed -n 's/.*versionCode \([0-9][0-9]*\).*/\1/p' app/build.gradle)
+          test -n "$VERSION" && test -n "$CODE"
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "Release already exists; increase version."; exit 1; fi
+          gh release create "$TAG" dist/Baerenhoehle.apk --target "$GITHUB_SHA" --title "Bärenhöhle $VERSION" --notes "Android APK · versionCode $CODE · dauerhaft signiert."
