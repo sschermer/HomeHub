@@ -21,7 +21,13 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-disabled: true
-      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - name: Fetch fixed German offline model
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 --proto '=https' --output app/src/main/assets/vosk-model-small-de-0.15.zip https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip
+          unzip -tq app/src/main/assets/vosk-model-small-de-0.15.zip
+      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
   release:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]'))
     needs: build
@@ -38,6 +44,12 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-disabled: true
+      - name: Fetch fixed German offline model
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 --proto '=https' --output app/src/main/assets/vosk-model-small-de-0.15.zip https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip
+          unzip -tq app/src/main/assets/vosk-model-small-de-0.15.zip
       - name: Sign release
         env:
           HOMEHUB_KEYSTORE_BASE64: ${{ secrets.HOMEHUB_KEYSTORE_BASE64 }}

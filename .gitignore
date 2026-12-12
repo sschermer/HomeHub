@@ -9,3 +9,5 @@
 *.b64
 *.apk
 .idea/
+
+/app/src/main/assets/vosk-model-small-de-0.15.zip

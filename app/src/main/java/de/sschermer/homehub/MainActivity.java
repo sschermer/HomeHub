@@ -33,6 +33,11 @@ public final class MainActivity extends Activity {
     private String selectedKey="all";
     private ToneGenerator tones;
     private boolean busy,checkingUpdate;
+    private TextView voiceStatus,voiceResult;
+    private Switch voiceSwitch;
+    private boolean syncingVoice;
+    private long observedVoiceAction;
+    private final Runnable voiceTick=new Runnable(){public void run(){updateVoiceUi();handler.postDelayed(this,800);}};
     private SwipeRefreshLayout refresh;
     private TextView updateStatus;
     private final ExecutorService updateWorker=Executors.newSingleThreadExecutor();
@@ -67,6 +72,10 @@ public final class MainActivity extends Activity {
         text(root,"Nach unten ziehen: Lampen und Updates aktualisieren",13);
         updateStatus=text(root,"Updates: noch nicht geprüft",13);
         button(root,"Nach App-Updates suchen",this::checkUpdate);
+        voiceSwitch=new Switch(this);voiceSwitch.setText("Sprachassistent (Bärenhöhle)");root.addView(voiceSwitch);
+        voiceStatus=text(root,"Deaktiviert",14);voiceResult=text(root,"",13);
+        voiceSwitch.setOnCheckedChangeListener((v,checked)->{if(!syncingVoice){if(checked)enableVoice();else stopService(new Intent(this,VoiceService.class));}});
+        button(root,"Sprachbefehle – Beispiele",()->new AlertDialog.Builder(this).setTitle("Bärenhöhle").setMessage("Erst Bärenhöhle sagen, Signalton abwarten, dann z. B.:\n\nMach das Licht aus.\nSchalte das Wohnzimmerlicht ein.\nDimme die Leselampe auf 30 Prozent.\nStelle das Licht auf Blau.\nMach das Licht etwas heller.").setPositiveButton("OK",null).show());
         LinearLayout tools=horizontal(root);
         button(tools,"Tapo-Anmeldung",this::loginDialog);
         button(tools,"Suchen / aktualisieren",this::refreshAll);
@@ -107,9 +116,38 @@ public final class MainActivity extends Activity {
         render();
         if(credentials!=null)scan(null);
     }
+    private void enableVoice(){
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},71);return;
+        }
+        if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},72);return;
+        }
+        startVoice();
+    }
+    private void startVoice(){
+        if(isFinishing()||isDestroyed())return;
+        try{startForegroundService(new Intent(this,VoiceService.class));voiceStatus.setText("Sprachassistent startet …");}
+        catch(Exception e){voiceStatus.setText("Start fehlgeschlagen: "+e.getClass().getSimpleName());updateVoiceUi();}
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==71){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)enableVoice();else{VoiceService.status="Mikrofonberechtigung fehlt";updateVoiceUi();}}
+        else if(code==72)startVoice();
+    }
+    private void updateVoiceUi(){
+        if(voiceSwitch==null)return;
+        syncingVoice=true;voiceSwitch.setChecked(VoiceService.running);syncingVoice=false;
+        voiceStatus.setText(VoiceService.status);voiceResult.setText(VoiceService.lastResult);
+        if(VoiceService.lastAction!=observedVoiceAction&&!busy&&credentials!=null){
+            observedVoiceAction=VoiceService.lastAction;scan(null);
+        }
+    }
+    @Override protected void onResume(){super.onResume();handler.removeCallbacks(voiceTick);handler.post(voiceTick);}
+    @Override protected void onPause(){handler.removeCallbacks(voiceTick);super.onPause();}
     private String installedVersion(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
-        catch(Exception e){return "0.2.1";}
+        catch(Exception e){return "0.3.0";}
     }
     private void syncRefresh(){if(refresh!=null)refresh.setRefreshing(busy||checkingUpdate);}
     private void refreshAll(){

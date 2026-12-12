@@ -2,6 +2,15 @@
 
 Native Android-App für private Hausautomation, zunächst Tapo L530 (HW 1.0, FW 1.3.1). Kein Server erforderlich. Drittanbieter-Kompatibilität in Tapo aktivieren.
 
+## 0.3.0 – experimentelle Offline-Sprachsteuerung
+- Sprachassistent in der sichtbaren App aktivieren und Mikrofonberechtigung erteilen. Dauerhafter, abschaltbarer Vordergrunddienst mit Benachrichtigung; kein automatischer Neustart nach Gerätestart oder Zwangsstopp.
+- Deutsches Vosk-Modell vosk-model-small-de-0.15 (Apache 2.0, https://alphacephei.com/vosk/models), Vosk Android und JNA. Modell wird beim Build von der festgelegten HTTPS-Quelle eingebunden und beim ersten Start lokal entpackt. APK wird deutlich größer.
+- Hotword wird aus lokaler allgemeiner Spracherkennung erkannt (exakt „Bärenhöhle“ bzw. „Bären Höhle“). Noch kein speziell trainierter Wake-Word-Detektor; Erkennung, Akkuverbrauch und parallele Nutzung mit Google Assistant müssen praktisch getestet werden.
+- Eigenständige synthetische Aktivierungstöne, kurzer Erfolgston und drei kurze Fehlertöne. Nach Aktivierungston bis zu neun Sekunden für den Befehl; während Signaltönen und Gerätesteuerung keine Audioaufnahme. Audio und erkannte Texte werden weder dauerhaft gespeichert noch übertragen.
+- „Mach das Licht aus“ / „Licht aus“ schaltet alle verwalteten Lampen aus; benannte Lampen, Rufnamen, Räume, Gruppen und relative Helligkeit/Farbtemperatur. Unbekannte oder mehrdeutige Ziele und nicht unterstützte Befehle werden abgelehnt. Keine freie KI-Interpretation.
+- Geräteidentität wird vor jedem Schreibbefehl geprüft; Fehlersignal bei Teilfehler. Keine Tapo-Zugangsdaten an Spracherkennungsdienste.
+- Geräteverwaltung und Update-Prüfung bleiben unverändert. Praxistest steht aus.
+
 ## 0.2.1 – Update-Prüfung
 - Am oberen Rand nach unten ziehen (Pull to refresh): Lampenstatus aktualisieren und parallel die neueste stabile GitHub-Veröffentlichung prüfen. Auch ohne Tapo-Anmeldung nutzbar.
 - Alternativ Schaltfläche „Nach App-Updates suchen“. Keine neuere Version oder Netzwerkfehler werden separat angezeigt.
