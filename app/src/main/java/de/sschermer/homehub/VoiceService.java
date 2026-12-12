@@ -80,6 +80,7 @@ public final class VoiceService extends Service {
         AudioRecord audio=null;
         try(Model model=new Model(prepareModel().getAbsolutePath());Recognizer rec=new Recognizer(model,RATE)){
             if(!listening)return;
+            WakeSound.get(this); // Decode the selected sound before listening for the hotword.
             int minimum=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
             if(minimum<=0)throw new IOException("Mikrofonformat nicht unterstützt");
             if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new IOException("Mikrofonberechtigung fehlt");
@@ -135,7 +136,11 @@ public final class VoiceService extends Service {
     }
     static volatile String lastResult="";
     private void play(int type) throws Exception {
-        // Original synthetic tones: ascending two-note wake, soft success, exactly three short error notes.
+        if(type==0){
+            WakeSound selected=WakeSound.get(this);
+            if(selected!=null){try{selected.play();return;}catch(InterruptedException e){throw e;}catch(Exception ignored){/* fall back to built-in sound */}}
+        }
+        // Built-in wake fallback, soft success, exactly three short error notes.
         int[] notes=type==0?new int[]{880,1320}:type==1?new int[]{1100}:new int[]{660,660,660};
         int ms=type==0?95:type==1?130:85,gap=type==2?80:35;
         int length=RATE*ms/1000, silence=RATE*gap/1000;

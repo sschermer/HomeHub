@@ -2,6 +2,12 @@
 
 Native Android-App für private Hausautomation, zunächst Tapo L530 (HW 1.0, FW 1.3.1). Kein Server erforderlich. Drittanbieter-Kompatibilität in Tapo aktivieren.
 
+## 0.3.2 – Individueller Aktivierungston
+- Eigene PCM-WAV-Datei über „Aktivierungston auswählen“ importieren (8 oder 16 Bit, Mono/Stereo, 8–48 kHz, max. 3 Sekunden / 1 MiB). Originaldatei bleibt unverändert; lokaler App-Speicher, keine Übertragung ins öffentliche Repository.
+- Datei wird als PCM dekodiert und im Speicher gehalten. Beim Hotword wird die Wiedergabe abgewartet, danach beginnt die Befehlsaufnahme. Standardton bleibt als Fallback verfügbar. Erfolgston und drei Fehlertöne unverändert.
+- Importierte Datei bleibt bei signierten Updates erhalten. Auswahl funktioniert auch bei bereits aktivem Sprachassistenten.
+- Nutzerdatei 201.wav (22.050 Hz, Mono, PCM 8 Bit, ca. 0,39 Sekunden) entspricht den Importbedingungen.
+
 ## 0.3.1 – Schnellere Sprachsteuerung
 - Hotword auch bei mindestens 200 ms stabiler exakter Teilhypothese akzeptieren, ohne das reguläre Satzende abzuwarten. Audioblöcke auf 50 ms verkürzt. Sprachbefehle selbst erst nach finaler Erkennung ausführen.
 - Direktsteuerung bekannter IP-Adressen parallel; WLAN-Suche nur bei Fehlern vor Schreibversuch. Identitätsprüfung und Bestätigung bleiben erhalten. Keine automatische Wiederholung nach unklarem Schreibresultat (verhindert doppelte relative Änderungen).

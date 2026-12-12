@@ -34,6 +34,7 @@ public final class MainActivity extends Activity {
     private ToneGenerator tones;
     private boolean busy,checkingUpdate;
     private TextView voiceStatus,voiceResult;
+    private TextView wakeSoundStatus;
     private Switch voiceSwitch;
     private boolean syncingVoice;
     private long observedVoiceAction;
@@ -74,6 +75,9 @@ public final class MainActivity extends Activity {
         button(root,"Nach App-Updates suchen",this::checkUpdate);
         voiceSwitch=new Switch(this);voiceSwitch.setText("Sprachassistent (Bärenhöhle)");root.addView(voiceSwitch);
         voiceStatus=text(root,"Deaktiviert",14);voiceResult=text(root,"",13);
+        wakeSoundStatus=text(root,WakeSound.get(this)==null?"Aktivierungston: Standard":"Aktivierungston: Eigene WAV-Datei",13);
+        button(root,"Aktivierungston auswählen",this::chooseWakeSound);
+        button(root,"Standardton wiederherstellen",()->{WakeSound.reset(this);wakeSoundStatus.setText("Aktivierungston: Standard");});
         voiceSwitch.setOnCheckedChangeListener((v,checked)->{if(!syncingVoice){if(checked)enableVoice();else stopService(new Intent(this,VoiceService.class));}});
         button(root,"Sprachbefehle – Beispiele",()->new AlertDialog.Builder(this).setTitle("Bärenhöhle").setMessage("Erst Bärenhöhle sagen, Signalton abwarten, dann z. B.:\n\nMach das Licht aus.\nSchalte das Wohnzimmerlicht ein.\nDimme die Leselampe auf 30 Prozent.\nStelle das Licht auf Blau.\nMach das Licht etwas heller.").setPositiveButton("OK",null).show());
         LinearLayout tools=horizontal(root);
@@ -116,6 +120,27 @@ public final class MainActivity extends Activity {
         render();
         if(credentials!=null)scan(null);
     }
+    private void chooseWakeSound(){
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("audio/*");
+        try{startActivityForResult(pick,73);}
+        catch(Exception e){wakeSoundStatus.setText("Dateiauswahl nicht verfügbar");}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=73||result!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();
+        wakeSoundStatus.setText("Aktivierungston wird importiert …");
+        updateWorker.execute(()->{
+            try{
+                WakeSound.save(getApplicationContext(),uri);
+                runOnUiThread(()->{if(!isDestroyed())wakeSoundStatus.setText("Aktivierungston: Eigene WAV-Datei");});
+            }catch(Exception e){
+                runOnUiThread(()->{if(!isDestroyed())wakeSoundStatus.setText("Import fehlgeschlagen: "+e.getMessage());});
+            }
+        });
+    }
     private void enableVoice(){
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},71);return;
@@ -147,7 +172,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){handler.removeCallbacks(voiceTick);super.onPause();}
     private String installedVersion(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
-        catch(Exception e){return "0.3.0";}
+        catch(Exception e){return "0.3.2";}
     }
     private void syncRefresh(){if(refresh!=null)refresh.setRefreshing(busy||checkingUpdate);}
     private void refreshAll(){
