@@ -23,33 +23,47 @@ final class VoiceActions {
         rooms.forEach((name,ids)->VoiceCommand.register(names,name,ids));
         groups.forEach((name,ids)->VoiceCommand.register(names,name,ids));
         VoiceCommand c=VoiceCommand.parse(spoken,names,lamps.keySet());
-        // Resolve current addresses via discovery before acting, and verify identity before every write.
-        Map<String,String> addresses=new LinkedHashMap<>();
-        for(String id:c.ids)addresses.put(id,lamps.get(id).ip);
-        try{
-            for(String ip:TapoClient.discover().keySet()){
-                try{
-                    TapoClient client=new TapoClient(ip);client.login(auth.email,auth.password);
-                    String id=Lamp.identity(client.request("get_device_info",null));
-                    if(c.ids.contains(id))addresses.put(id,ip);
-                }catch(Exception ignored){}
-            }
-        }catch(Exception ignored){}
+        // Fast path: use known addresses; rediscover only for failures before a write.
         ExecutorService pool=Executors.newFixedThreadPool(4);
         int ok=0;
+        Set<String> retry=new LinkedHashSet<>();
         try{
-            List<Callable<Boolean>> jobs=new ArrayList<>();
-            for(String id:c.ids){String ip=addresses.get(id);jobs.add(()->apply(ip,id,auth,c));}
-            for(Future<Boolean> f:pool.invokeAll(jobs))if(Boolean.TRUE.equals(f.get()))ok++;
+            List<String> ids=new ArrayList<>(c.ids);
+            List<Callable<Integer>> jobs=new ArrayList<>();
+            for(String id:ids){String ip=lamps.get(id).ip;jobs.add(()->apply(ip,id,auth,c));}
+            List<Future<Integer>> results=pool.invokeAll(jobs);
+            for(int i=0;i<results.size();i++){
+                int outcome=results.get(i).get();
+                if(outcome==1)ok++;else if(outcome==0)retry.add(ids.get(i));
+            }
+            if(!retry.isEmpty()){
+                Map<String,String> recovered=new LinkedHashMap<>();
+                try{
+                    List<String> hosts=new ArrayList<>(TapoClient.discover().keySet());
+                    List<Callable<String>> identify=new ArrayList<>();
+                    for(String host:hosts)identify.add(()->{
+                        try{
+                            TapoClient client=new TapoClient(host);client.login(auth.email,auth.password);
+                            return Lamp.identity(client.request("get_device_info",null));
+                        }catch(Exception e){return null;}
+                    });
+                    List<Future<String>> identities=pool.invokeAll(identify);
+                    for(int i=0;i<hosts.size();i++){String id=identities.get(i).get();if(id!=null&&retry.contains(id))recovered.put(id,hosts.get(i));}
+                }catch(Exception ignored){}
+                List<Callable<Integer>> fallback=new ArrayList<>();
+                for(String id:retry){String ip=recovered.get(id);if(ip!=null)fallback.add(()->apply(ip,id,auth,c));}
+                for(Future<Integer> f:pool.invokeAll(fallback))if(f.get()==1)ok++;
+            }
         }finally{pool.shutdownNow();}
         if(ok!=c.ids.size())throw new IllegalStateException(ok+" von "+c.ids.size()+" Lampen bestätigt");
         return ok+" Lampe(n) bestätigt";
     }
-    private static boolean apply(String ip,String id,CredentialStore.Credentials auth,VoiceCommand command){
+    private static int apply(String ip,String id,CredentialStore.Credentials auth,VoiceCommand command){
+        boolean writeAttempted=false;
         try{
             TapoClient client=new TapoClient(ip);client.login(auth.email,auth.password);
             JSONObject info=client.request("get_device_info",null);
-            if(!id.equals(Lamp.identity(info)))return false;
+            if(!id.equals(Lamp.identity(info)))return 0;
             JSONObject change=new JSONObject();
             int v=command.value;
             switch(command.action){
@@ -61,14 +75,15 @@ final class VoiceActions {
                     int temp=info.optInt("color_temp",4500);if(temp<2500||temp>6500)temp=4500;
                     change.put("color_temp",Math.max(2500,Math.min(6500,temp+v)));break;
                 case "hue":change.put("hue",v).put("saturation",100).put("color_temp",0);break;
-                default:return false;
+                default:return -1;
             }
+            writeAttempted=true;
             client.request("set_device_info",change);
             JSONObject after=client.request("get_device_info",null);
-            if(!id.equals(Lamp.identity(after)))return false;
+            if(!id.equals(Lamp.identity(after)))return -1;
             Iterator<String> keys=change.keys();
-            while(keys.hasNext()){String k=keys.next();if(!after.has(k)||!String.valueOf(after.get(k)).equals(String.valueOf(change.get(k))))return false;}
-            return true;
-        }catch(Exception e){return false;}
+            while(keys.hasNext()){String k=keys.next();if(!after.has(k)||!String.valueOf(after.get(k)).equals(String.valueOf(change.get(k))))return -1;}
+            return 1;
+        }catch(Exception e){return writeAttempted?-1:0;}
     }
 }

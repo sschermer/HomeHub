@@ -88,7 +88,7 @@ public final class VoiceService extends Service {
             if(audio.getState()!=AudioRecord.STATE_INITIALIZED)throw new IOException("Mikrofon nicht verfügbar");
             audio.startRecording();
             if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("Mikrofonstart fehlgeschlagen");
-            short[] samples=new short[1600];boolean command=false;long deadline=0;
+            short[] samples=new short[800];boolean command=false;long deadline=0,wakeSince=0;
             state("Wartet auf „Bärenhöhle“");
             while(listening&&!Thread.currentThread().isInterrupted()){
                 int n=audio.read(samples,0,samples.length);
@@ -96,12 +96,17 @@ public final class VoiceService extends Service {
                 if(n==0)continue;
                 boolean finalResult=rec.acceptWaveForm(samples,n);
                 if(!command){
-                    if(finalResult&&VoiceCommand.wake(field(rec.getResult(),"text"))){
+                    String hypothesis=field(finalResult?rec.getResult():rec.getPartialResult(),finalResult?"text":"partial");
+                    boolean wake=VoiceCommand.wake(hypothesis);
+                    long now=SystemClock.elapsedRealtime();
+                    if(wake){if(wakeSince==0)wakeSince=now;}else wakeSince=0;
+                    if(wake&&(finalResult||now-wakeSince>=200)){
+                        wakeSince=0;
                         audio.stop();rec.reset();play(0);
                         if(!listening)break;
                         audio.startRecording();command=true;deadline=SystemClock.elapsedRealtime()+9000;
                         state("Aufnahmebereit – Lichtbefehl sprechen");
-                    }else if(finalResult)rec.reset();
+                    }else if(finalResult){wakeSince=0;rec.reset();}
                 }else if(finalResult||SystemClock.elapsedRealtime()>=deadline){
                     String spoken=field(finalResult?rec.getResult():rec.getFinalResult(),"text");
                     audio.stop();rec.reset();command=false;
@@ -110,8 +115,9 @@ public final class VoiceService extends Service {
                         if(!listening)break;
                         if(spoken.trim().isEmpty())throw new IllegalArgumentException("Kein Befehl erkannt");
                         state("Befehl wird ausgeführt …");
+                        long started=SystemClock.elapsedRealtime();
                         String result=VoiceActions.execute(this,spoken);lastAction=SystemClock.elapsedRealtime();
-                        status="Erfolg: "+result;success=true;
+                        status="Erfolg: "+result+" · Steuerung "+(lastAction-started)+" ms";success=true;
                     }catch(Exception e){status="Fehler: "+(e.getMessage()==null?"Befehl nicht ausführbar":e.getMessage());}
                     // Keep the result visible in the activity; never store speech recordings or transcripts.
                     lastResult=status;

@@ -2,6 +2,11 @@
 
 Native Android-App für private Hausautomation, zunächst Tapo L530 (HW 1.0, FW 1.3.1). Kein Server erforderlich. Drittanbieter-Kompatibilität in Tapo aktivieren.
 
+## 0.3.1 – Schnellere Sprachsteuerung
+- Hotword auch bei mindestens 200 ms stabiler exakter Teilhypothese akzeptieren, ohne das reguläre Satzende abzuwarten. Audioblöcke auf 50 ms verkürzt. Sprachbefehle selbst erst nach finaler Erkennung ausführen.
+- Direktsteuerung bekannter IP-Adressen parallel; WLAN-Suche nur bei Fehlern vor Schreibversuch. Identitätsprüfung und Bestätigung bleiben erhalten. Keine automatische Wiederholung nach unklarem Schreibresultat (verhindert doppelte relative Änderungen).
+- Anzeige der Dauer der eigentlichen Netzwerksteuerung nach erfolgreichem Sprachbefehl. Reale Latenz und Fehlaktivierungen müssen am Smartphone getestet werden.
+
 ## 0.3.0 – experimentelle Offline-Sprachsteuerung
 - Sprachassistent in der sichtbaren App aktivieren und Mikrofonberechtigung erteilen. Dauerhafter, abschaltbarer Vordergrunddienst mit Benachrichtigung; kein automatischer Neustart nach Gerätestart oder Zwangsstopp.
 - Deutsches Vosk-Modell vosk-model-small-de-0.15 (Apache 2.0, https://alphacephei.com/vosk/models), Vosk Android und JNA. Modell wird beim Build von der festgelegten HTTPS-Quelle eingebunden und beim ersten Start lokal entpackt. APK wird deutlich größer.
