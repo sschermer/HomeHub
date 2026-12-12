@@ -23,7 +23,7 @@ jobs:
           cache-disabled: true
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
   release:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
