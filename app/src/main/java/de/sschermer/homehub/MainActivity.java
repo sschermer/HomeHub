@@ -2,6 +2,9 @@ package de.sschermer.homehub;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -29,7 +32,10 @@ public final class MainActivity extends Activity {
     private final List<Target> targets=new ArrayList<>();
     private String selectedKey="all";
     private ToneGenerator tones;
-    private boolean busy;
+    private boolean busy,checkingUpdate;
+    private SwipeRefreshLayout refresh;
+    private TextView updateStatus;
+    private final ExecutorService updateWorker=Executors.newSingleThreadExecutor();
     private int pad;
     private static final class Target {
         final String key,label;
@@ -51,12 +57,19 @@ public final class MainActivity extends Activity {
         try{credentials=credentialStore.load();}catch(Exception e){startup="Gespeicherte Anmeldung nicht lesbar. Bitte neu anmelden.";}
         pad=(int)(16*getResources().getDisplayMetrics().density);
         ScrollView scroll=new ScrollView(this);
-        root=vertical();root.setPadding(pad,pad*2,pad,pad);scroll.addView(root);setContentView(scroll);
+        refresh=new SwipeRefreshLayout(this);
+        refresh.addView(scroll,new android.view.ViewGroup.LayoutParams(-1,-1));
+        refresh.setOnChildScrollUpCallback((layout,child)->scroll.canScrollVertically(-1));
+        refresh.setOnRefreshListener(this::refreshAll);
+        root=vertical();root.setPadding(pad,pad*2,pad,pad);scroll.addView(root);setContentView(refresh);
         TextView title=text(root,"Bärenhöhle",30);
-        text(root,"0.2.0 · Lokale Lichtsteuerung",14);
+        text(root,installedVersion()+" · Lokale Lichtsteuerung",14);
+        text(root,"Nach unten ziehen: Lampen und Updates aktualisieren",13);
+        updateStatus=text(root,"Updates: noch nicht geprüft",13);
+        button(root,"Nach App-Updates suchen",this::checkUpdate);
         LinearLayout tools=horizontal(root);
         button(tools,"Tapo-Anmeldung",this::loginDialog);
-        button(tools,"Suchen / aktualisieren",()->scan(null));
+        button(tools,"Suchen / aktualisieren",this::refreshAll);
         button(root,"Lampe per IP hinzufügen",this::ipDialog);
         status=text(root,credentials==null?startup+" Anmeldung erforderlich.":startup,14);
         text(root,"Steuerung",20);
@@ -93,6 +106,42 @@ public final class MainActivity extends Activity {
         }
         render();
         if(credentials!=null)scan(null);
+    }
+    private String installedVersion(){
+        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(Exception e){return "0.2.1";}
+    }
+    private void syncRefresh(){if(refresh!=null)refresh.setRefreshing(busy||checkingUpdate);}
+    private void refreshAll(){
+        if(!busy&&credentials!=null)scan(null);
+        checkUpdate();syncRefresh();
+    }
+    private void checkUpdate(){
+        if(checkingUpdate)return;
+        checkingUpdate=true;updateStatus.setText("Updates: Suche läuft …");syncRefresh();
+        String installed=installedVersion();
+        updateWorker.execute(()->{
+            try{
+                UpdateChecker.Release release=UpdateChecker.check(installed);
+                runOnUiThread(()->{
+                    checkingUpdate=false;if(isDestroyed()||isFinishing())return;syncRefresh();
+                    if(release==null){updateStatus.setText("Updates: keine neuere veröffentlichte Version gefunden");return;}
+                    updateStatus.setText("Update verfügbar: "+release.version);
+                    new AlertDialog.Builder(this).setTitle("Bärenhöhle "+release.version+" verfügbar")
+                        .setMessage("Installiert: "+installed+"\\nNeu: "+release.version+"\\n\\nDie signierte APK wird im Browser heruntergeladen. Öffne sie anschließend und bestätige das Android-Update. Deine App-Daten bleiben erhalten.")
+                        .setNegativeButton("Später",null)
+                        .setPositiveButton("APK herunterladen",(d,w)->{
+                            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(release.url)));}
+                            catch(Exception e){updateStatus.setText("Download konnte nicht geöffnet werden.");}
+                        }).show();
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    checkingUpdate=false;if(isDestroyed()||isFinishing())return;syncRefresh();
+                    updateStatus.setText("Updates: Prüfung fehlgeschlagen (Internet/GitHub). Erneut nach unten ziehen.");
+                });
+            }
+        });
     }
     private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout horizontal(LinearLayout parent){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);parent.addView(l);return l;}
@@ -270,7 +319,7 @@ public final class MainActivity extends Activity {
                 List<Probe> results=execute(jobs);
                 final String warning=discoveryError;
                 runOnUiThread(()->{
-                    busy=false;if(isDestroyed())return;
+                    busy=false;if(isDestroyed())return;syncRefresh();
                     if(manual==null)for(Lamp l:lamps.values())l.reachable=false;
                     Set<String> seen=new HashSet<>();int failed=0;String first="";
                     for(Probe p:results){
@@ -299,7 +348,7 @@ public final class MainActivity extends Activity {
             try{
                 List<Probe> results=execute(jobs);
                 runOnUiThread(()->{
-                    busy=false;if(isDestroyed())return;
+                    busy=false;if(isDestroyed())return;syncRefresh();
                     int ok=0;List<String> failures=new ArrayList<>();
                     for(Probe p:results){
                         Lamp l=lamps.get(p.expected);if(l==null)continue;
@@ -313,7 +362,7 @@ public final class MainActivity extends Activity {
             }catch(Exception e){failure("Steuerung fehlgeschlagen: "+e.getClass().getSimpleName());}
         });
     }
-    private void failure(String message){runOnUiThread(()->{busy=false;if(isDestroyed())return;status.setText(message);errorTone();});}
+    private void failure(String message){runOnUiThread(()->{busy=false;if(isDestroyed())return;syncRefresh();status.setText(message);errorTone();});}
     private void errorTone(){if(tones==null)return;for(int i=0;i<3;i++)handler.postDelayed(()->{if(tones!=null)tones.startTone(ToneGenerator.TONE_PROP_BEEP,90);},i*170L);}
-    @Override protected void onDestroy(){worker.shutdownNow();network.shutdownNow();handler.removeCallbacksAndMessages(null);if(tones!=null){tones.release();tones=null;}super.onDestroy();}
+    @Override protected void onDestroy(){worker.shutdownNow();network.shutdownNow();updateWorker.shutdownNow();handler.removeCallbacksAndMessages(null);if(tones!=null){tones.release();tones=null;}super.onDestroy();}
 }

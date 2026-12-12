@@ -2,6 +2,12 @@
 
 Native Android-App für private Hausautomation, zunächst Tapo L530 (HW 1.0, FW 1.3.1). Kein Server erforderlich. Drittanbieter-Kompatibilität in Tapo aktivieren.
 
+## 0.2.1 – Update-Prüfung
+- Am oberen Rand nach unten ziehen (Pull to refresh): Lampenstatus aktualisieren und parallel die neueste stabile GitHub-Veröffentlichung prüfen. Auch ohne Tapo-Anmeldung nutzbar.
+- Alternativ Schaltfläche „Nach App-Updates suchen“. Keine neuere Version oder Netzwerkfehler werden separat angezeigt.
+- Bei neuer Version Download-Dialog mit direktem APK-Link aus dem festgelegten Repository. Download im Browser, Installation nach Android-Bestätigung; keine stille Installation.
+- Nur HTTPS-GitHub-Abfrage, keine Tapo-Zugangsdaten oder Gerätedaten werden übertragen. Versionsvergleich numerisch; APK-Signatur wird von Android beim Update geprüft.
+
 ## 0.2.0 – Geräteverwaltung
 - Tapo-Anmeldung einmalig speichern (Android Keystore, AES-256-GCM); jederzeit ändern oder löschen. Keine Zugangsdaten im Repository, in der Cloud oder im Diagnoseprotokoll.
 - Automatische Suche beim Start nach gespeicherter Anmeldung, manuelle Aktualisierung und IP-Eingabe. Wiedererkennung anhand Geräte-ID (MAC als Fallback), nicht IP. Vor jedem Schaltbefehl wird die Identität geprüft.
